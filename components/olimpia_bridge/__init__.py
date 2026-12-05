@@ -65,6 +65,7 @@ olimpia_bridge_climate_schema = climate.climate_schema(OlimpiaBridgeClimate).ext
     cv.Optional(CONF_ENABLE_SWING, default=False): cv.boolean,
     cv.Optional(CONF_DEVICE_ERROR_RATIO_SENSOR): sensor.sensor_schema(
         unit_of_measurement="%",
+        icon="mdi:alert-circle-outline",
         entity_category="diagnostic",
     ),
 })
@@ -95,6 +96,7 @@ CONFIG_SCHEMA = cv.All(
         cv.Optional("activity_pin"): pins.gpio_output_pin_schema,
         cv.Required("error_ratio_sensor"): sensor.sensor_schema(
             unit_of_measurement="%",
+            icon="mdi:alert-circle-outline",
             entity_category="diagnostic",
         ),
         cv.Required(CONF_CLIMATES): cv.ensure_list(olimpia_bridge_climate_schema),
