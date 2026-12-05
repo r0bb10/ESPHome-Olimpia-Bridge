@@ -188,6 +188,18 @@ void ModbusAsciiHandler::read_register(uint8_t address, uint16_t reg, uint16_t c
   this->add_request(req);
 }
 
+bool ModbusAsciiHandler::try_read_register_when_idle(uint8_t address, uint16_t reg,
+    std::function<void(bool, std::vector<uint16_t>)> callback) {
+  if (this->fsm_state_ != ModbusState::IDLE || !this->request_queue_.empty()) {
+    return false;
+  }
+
+  // An optional read gets one attempt; the next poll can try again.
+  ModbusRequest request{address, 0x03, 0, reg, 1, false, std::move(callback)};
+  this->request_queue_.push(std::move(request));
+  return true;
+}
+
 void ModbusAsciiHandler::write_register(uint8_t address, uint16_t reg, uint16_t value,
   std::function<void(bool, std::vector<uint16_t>)> callback) {
   ModbusRequest req;

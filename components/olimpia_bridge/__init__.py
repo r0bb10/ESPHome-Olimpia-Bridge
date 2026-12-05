@@ -13,6 +13,9 @@ DEPENDENCIES = ["uart"]
 CONF_HANDLER_ID = "handler"
 CONF_CLIMATES = "climates"
 CONF_WATER_TEMPERATURE_SENSOR = "water_temperature_sensor"
+CONF_TARGET_FAN_SPEED_SENSOR = "target_fan_speed_sensor"
+CONF_ACTUAL_FAN_SPEED_SENSOR = "actual_fan_speed_sensor"
+CONF_FAN_SPEED_UPDATE_INTERVAL = "fan_speed_update_interval"
 CONF_EMA_ALPHA = "ema_alpha"
 CONF_MIN_TEMPERATURE = "min_temperature"
 CONF_MAX_TEMPERATURE = "max_temperature"
@@ -39,6 +42,18 @@ olimpia_bridge_climate_schema = climate.climate_schema(OlimpiaBridgeClimate).ext
         unit_of_measurement="°C",
         accuracy_decimals=0,
         device_class="temperature",
+        state_class="measurement",
+    ),
+    cv.Optional(CONF_TARGET_FAN_SPEED_SENSOR): sensor.sensor_schema(
+        unit_of_measurement="rpm",
+        accuracy_decimals=0,
+        icon="mdi:fan",
+        state_class="measurement",
+    ),
+    cv.Optional(CONF_ACTUAL_FAN_SPEED_SENSOR): sensor.sensor_schema(
+        unit_of_measurement="rpm",
+        accuracy_decimals=0,
+        icon="mdi:fan",
         state_class="measurement",
     ),
     cv.Optional(CONF_MIN_TEMPERATURE, default=15.0): cv.float_,
@@ -84,6 +99,10 @@ CONFIG_SCHEMA = cv.All(
         ),
         cv.Required(CONF_CLIMATES): cv.ensure_list(olimpia_bridge_climate_schema),
         cv.Optional(CONF_USE_EMA, default=True): cv.boolean,
+        cv.Optional(CONF_FAN_SPEED_UPDATE_INTERVAL, default="15s"): cv.All(
+            cv.positive_time_period_milliseconds,
+            cv.Range(min=cv.TimePeriod(seconds=1), max=cv.TimePeriod(days=1)),
+        ),
     }).extend(cv.COMPONENT_SCHEMA),
     validate_direction_pins
 )
@@ -150,6 +169,18 @@ async def to_code(config):
         if CONF_WATER_TEMPERATURE_SENSOR in climate_conf:
             sens = await sensor.new_sensor(climate_conf[CONF_WATER_TEMPERATURE_SENSOR])
             cg.add(climate_var.set_water_temp_sensor(sens))
+
+        if CONF_TARGET_FAN_SPEED_SENSOR in climate_conf:
+            target_speed = await sensor.new_sensor(climate_conf[CONF_TARGET_FAN_SPEED_SENSOR])
+            cg.add(climate_var.set_target_fan_speed_sensor(target_speed))
+
+        if CONF_ACTUAL_FAN_SPEED_SENSOR in climate_conf:
+            actual_speed = await sensor.new_sensor(climate_conf[CONF_ACTUAL_FAN_SPEED_SENSOR])
+            cg.add(climate_var.set_actual_fan_speed_sensor(actual_speed))
+
+        if CONF_TARGET_FAN_SPEED_SENSOR in climate_conf or CONF_ACTUAL_FAN_SPEED_SENSOR in climate_conf:
+            interval = config[CONF_FAN_SPEED_UPDATE_INTERVAL].total_milliseconds
+            cg.add(climate_var.set_fan_speed_update_interval(interval))
 
         # Optional per-climate error ratio sensor (now named device_error_ratio_sensor)
         if CONF_DEVICE_ERROR_RATIO_SENSOR in climate_conf:

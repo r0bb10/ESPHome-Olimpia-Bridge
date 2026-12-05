@@ -89,6 +89,8 @@ class ModbusAsciiHandler : public esphome::Component {
   void add_request(ModbusRequest request);
   void read_register(uint8_t address, uint16_t reg, uint16_t count,
                      std::function<void(bool success, std::vector<uint16_t> response)> callback);
+  bool try_read_register_when_idle(uint8_t address, uint16_t reg,
+                                   std::function<void(bool success, std::vector<uint16_t> response)> callback);
 
   void write_register(uint8_t address, uint16_t reg, uint16_t value,
                       std::function<void(bool success, std::vector<uint16_t> response)> callback);

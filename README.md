@@ -235,6 +235,7 @@ data:
 | `activity_pin` | Pin | No | - | Optional LED that blinks during communication |
 | `error_ratio_sensor` | Sensor | Yes | - | Global error ratio sensor |
 | `use_ema` | bool | No | `true` | Enable EMA temperature filtering |
+| `fan_speed_update_interval` | Time | No | `15s` | Polling interval for enabled fan speed sensors (`1s` to `1d`); reads wait for an idle Modbus bus |
 | `climates` | List | Yes | - | List of climate entities |
 
 *Either `en_pin` OR both `re_pin`+`de_pin` required.
@@ -249,6 +250,8 @@ data:
 | `device_id` | ID | No | - | Home Assistant device ID |
 | `ema_alpha` | float | No | `0.2` | EMA smoothing factor (0.0-1.0) |
 | `water_temperature_sensor` | Sensor | No | - | Water temp sensor |
+| `target_fan_speed_sensor` | Sensor | No | - | Read-only controller target fan speed (register `15`, in RPM on compatible units) |
+| `actual_fan_speed_sensor` | Sensor | No | - | Read-only actual fan speed (register `16`, RPM) |
 | `device_error_ratio_sensor` | Sensor | No | - | Per-device error ratio |
 | `enable_virtual_presets` | bool | No | `false` | Enable virtual Auto/Manual presets |
 | `enable_swing` | bool | No | `false` | Enable swing (air direction) control |
@@ -257,6 +260,25 @@ data:
 | `min_temperature` | float | No | `15.0` | Minimum target temperature |
 | `max_temperature` | float | No | `30.0` | Maximum target temperature |
 | `target_temperature_step` | float | No | `0.5` | Temperature adjustment step |
+
+### Fan Speed Sensors
+
+Add either or both sensors to a climate entry. No fan speed registers are polled for an entry without these options.
+
+If the climate uses a separate ESPHome device, set the same `device_id` on each fan speed sensor. The sensors don't inherit the climate's `device_id`; without their own, they appear under the main bridge device in Home Assistant. Replace `olimpia_living` below with the ID of your configured ESPHome device, or omit the `device_id` lines for a single-device setup.
+
+```yaml
+    - name: "Fancoil Living"
+      id: fancoil_living
+      device_id: olimpia_living
+      address: 1
+      target_fan_speed_sensor:
+        name: "Living Target Fan Speed"
+        device_id: olimpia_living
+      actual_fan_speed_sensor:
+        name: "Living Actual Fan Speed"
+        device_id: olimpia_living
+```
 
 ## EMA Filtering
 

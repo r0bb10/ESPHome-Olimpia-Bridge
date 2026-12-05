@@ -100,6 +100,9 @@ class OlimpiaBridgeClimate : public climate::Climate, public Component {
   void set_address(uint8_t address) { this->address_ = address; }
   void set_handler(ModbusAsciiHandler *handler) { this->handler_ = handler; }
   void set_water_temp_sensor(sensor::Sensor *sensor) { this->water_temp_sensor_ = sensor; }
+  void set_target_fan_speed_sensor(sensor::Sensor *sensor) { this->target_fan_speed_sensor_ = sensor; }
+  void set_actual_fan_speed_sensor(sensor::Sensor *sensor) { this->actual_fan_speed_sensor_ = sensor; }
+  void set_fan_speed_update_interval(uint32_t interval_ms) { this->fan_speed_update_interval_ms_ = interval_ms; }
   void set_error_ratio_sensor(sensor::Sensor *sensor) { this->device_error_ratio_sensor_ = sensor; }
   void set_external_ambient_temperature(float temp);
   void set_ambient_ema_alpha(float alpha) { this->ambient_ema_alpha_ = alpha; }
@@ -122,6 +125,7 @@ class OlimpiaBridgeClimate : public climate::Climate, public Component {
   void restore_or_refresh_state();
   void update_climate_action_from_valve_status();
   void read_water_temperature();
+  void poll_fan_speed(uint32_t now);
   void read_swing_state();
   void write_swing_if_needed(std::function<void()> callback = nullptr);
 
@@ -140,6 +144,8 @@ class OlimpiaBridgeClimate : public climate::Climate, public Component {
 
   // Sensors
   sensor::Sensor *water_temp_sensor_{nullptr};
+  sensor::Sensor *target_fan_speed_sensor_{nullptr};
+  sensor::Sensor *actual_fan_speed_sensor_{nullptr};
   sensor::Sensor *device_error_ratio_sensor_{nullptr};
 
   // Climate state
@@ -185,6 +191,9 @@ class OlimpiaBridgeClimate : public climate::Climate, public Component {
   uint32_t system_boot_time_ms_{0};
   uint32_t next_status_poll_ms_{0};
   uint32_t next_recovery_attempt_ms_{0};
+  uint32_t fan_speed_update_interval_ms_{0};
+  uint32_t last_target_fan_speed_poll_ms_{0};
+  uint32_t last_actual_fan_speed_poll_ms_{0};
 
   // Per-device Modbus request tracking
   uint32_t device_total_requests_{0};

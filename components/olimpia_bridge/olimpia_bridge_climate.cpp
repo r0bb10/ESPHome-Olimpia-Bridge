@@ -190,6 +190,12 @@ void OlimpiaBridgeClimate::setup() {
 
   // Randomize per-device periodic poll intervals
   this->next_status_poll_ms_ = millis() + (random() % INITIAL_POLL_JITTER_MS);
+  if (this->fan_speed_update_interval_ms_ != 0) {
+    const uint32_t jitter = random() % this->fan_speed_update_interval_ms_;
+    const uint32_t initial_poll = millis() - this->fan_speed_update_interval_ms_ + jitter;
+    this->last_target_fan_speed_poll_ms_ = initial_poll;
+    this->last_actual_fan_speed_poll_ms_ = initial_poll;
+  }
 }
 
 // --- Traits ---
@@ -551,6 +557,40 @@ void OlimpiaBridgeClimate::read_water_temperature() {
   });
 }
 
+void OlimpiaBridgeClimate::poll_fan_speed(uint32_t now) {
+  if (this->fan_speed_update_interval_ms_ == 0 || this->handler_ == nullptr) {
+    return;
+  }
+
+  const uint32_t target_elapsed = now - this->last_target_fan_speed_poll_ms_;
+  const uint32_t actual_elapsed = now - this->last_actual_fan_speed_poll_ms_;
+  const bool target_due = this->target_fan_speed_sensor_ != nullptr &&
+                          target_elapsed >= this->fan_speed_update_interval_ms_;
+  const bool actual_due = this->actual_fan_speed_sensor_ != nullptr &&
+                          actual_elapsed >= this->fan_speed_update_interval_ms_;
+  if (!target_due && !actual_due) {
+    return;
+  }
+
+  // Read the longest-waiting sensor first when both are due.
+  const bool read_target = target_due && (!actual_due || target_elapsed >= actual_elapsed);
+  auto *fan_sensor = read_target ? this->target_fan_speed_sensor_ : this->actual_fan_speed_sensor_;
+  const uint16_t reg = read_target ? 15 : 16;
+  if (this->handler_->try_read_register_when_idle(
+          this->address_, reg, [this, fan_sensor](bool success, const std::vector<uint16_t> &data) {
+            const bool valid = success && !data.empty();
+            this->device_total_requests_++;
+            if (!valid) {
+              this->device_failed_requests_++;
+            }
+            this->publish_device_error_ratio_if_enabled();
+            fan_sensor->publish_state(valid ? static_cast<float>(data[0]) : NAN);
+          })) {
+    auto &last_poll = read_target ? this->last_target_fan_speed_poll_ms_ : this->last_actual_fan_speed_poll_ms_;
+    last_poll = now;
+  }
+}
+
 // --- Read Swing State ---
 void OlimpiaBridgeClimate::read_swing_state() {
   if (!this->swing_enabled_ || this->handler_ == nullptr)
@@ -820,6 +860,10 @@ void OlimpiaBridgeClimate::loop() {
   if (this->component_state_ == ComponentState::RUNNING && now >= this->next_status_poll_ms_) {
     this->next_status_poll_ms_ = now + PERIODIC_SYNC_INTERVAL_MS + (random() % PERIODIC_SYNC_JITTER_MS);  // 60s + jitter
     this->periodic_sync();
+  }
+
+  if (this->component_state_ == ComponentState::RUNNING) {
+    this->poll_fan_speed(now);
   }
 
   // Per-device error ratio sensor update
