@@ -1,12 +1,14 @@
+from collections import Counter
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
-from esphome.components import uart, climate, sensor
+from esphome.components import uart, climate, sensor, text_sensor
 from esphome import pins
-from esphome.const import CONF_ID, CONF_UART_ID, CONF_NAME, CONF_ADDRESS
+from esphome.const import CONF_ID, CONF_UART_ID, CONF_NAME, CONF_ADDRESS, CONF_DEVICE_ID
 
 # --- Metadata ---
 CODEOWNERS = ["@r0bb10"]
-AUTO_LOAD = ["climate", "sensor", "uart"]
+AUTO_LOAD = ["climate", "sensor", "text_sensor", "uart"]
 DEPENDENCIES = ["uart"]
 
 # --- Custom configuration keys ---
@@ -16,6 +18,8 @@ CONF_WATER_TEMPERATURE_SENSOR = "water_temperature_sensor"
 CONF_TARGET_FAN_SPEED_SENSOR = "target_fan_speed_sensor"
 CONF_ACTUAL_FAN_SPEED_SENSOR = "actual_fan_speed_sensor"
 CONF_FAN_SPEED_UPDATE_INTERVAL = "fan_speed_update_interval"
+CONF_CONTROL_MODE_UPDATE_INTERVAL = "control_mode_update_interval"
+CONF_CONTROL_MODE_SENSOR = "control_mode_sensor"
 CONF_EMA_ALPHA = "ema_alpha"
 CONF_MIN_TEMPERATURE = "min_temperature"
 CONF_MAX_TEMPERATURE = "max_temperature"
@@ -32,6 +36,28 @@ olimpia_bridge_ns = cg.esphome_ns.namespace("olimpia_bridge")
 OlimpiaBridge = olimpia_bridge_ns.class_("OlimpiaBridge", cg.Component)
 OlimpiaBridgeClimate = olimpia_bridge_ns.class_("OlimpiaBridgeClimate", climate.Climate, cg.Component)
 ModbusAsciiHandler = olimpia_bridge_ns.class_("ModbusAsciiHandler", cg.Component)
+
+CONTROL_MODE_SENSOR_SCHEMA = text_sensor.text_sensor_schema(
+    text_sensor.TextSensor,
+    icon="mdi:remote",
+    entity_category="diagnostic",
+)
+
+
+def add_control_mode_sensors(climates):
+    """Create a diagnostic sensor on the same ESPHome device as each climate."""
+    device_counts = Counter(str(config[CONF_DEVICE_ID]) for config in climates if CONF_DEVICE_ID in config)
+    for climate_conf in climates:
+        device_id = climate_conf.get(CONF_DEVICE_ID)
+        name = f"{climate_conf[CONF_NAME]} Control mode"
+        mode_sensor = {CONF_NAME: name}
+        if device_id is not None:
+            mode_sensor[CONF_DEVICE_ID] = str(device_id)
+            if device_counts[str(device_id)] == 1:
+                mode_sensor[CONF_NAME] = "Control mode"
+        climate_conf[CONF_CONTROL_MODE_SENSOR] = CONTROL_MODE_SENSOR_SCHEMA(mode_sensor)
+    return climates
+
 
 # --- Per-climate configuration schema ---
 olimpia_bridge_climate_schema = climate.climate_schema(OlimpiaBridgeClimate).extend({
@@ -99,9 +125,13 @@ CONFIG_SCHEMA = cv.All(
             icon="mdi:alert-circle-outline",
             entity_category="diagnostic",
         ),
-        cv.Required(CONF_CLIMATES): cv.ensure_list(olimpia_bridge_climate_schema),
+        cv.Required(CONF_CLIMATES): cv.All(cv.ensure_list(olimpia_bridge_climate_schema), add_control_mode_sensors),
         cv.Optional(CONF_USE_EMA, default=True): cv.boolean,
         cv.Optional(CONF_FAN_SPEED_UPDATE_INTERVAL, default="15s"): cv.All(
+            cv.positive_time_period_milliseconds,
+            cv.Range(min=cv.TimePeriod(seconds=1), max=cv.TimePeriod(days=1)),
+        ),
+        cv.Optional(CONF_CONTROL_MODE_UPDATE_INTERVAL, default="30s"): cv.All(
             cv.positive_time_period_milliseconds,
             cv.Range(min=cv.TimePeriod(seconds=1), max=cv.TimePeriod(days=1)),
         ),
@@ -161,6 +191,12 @@ async def to_code(config):
         cg.add(climate_var.set_disable_fan_quiet(climate_conf[CONF_DISABLE_FAN_QUIET]))
         cg.add(climate_var.set_presets_enabled(climate_conf[CONF_ENABLE_VIRTUAL_PRESETS]))
         cg.add(climate_var.set_swing_enabled(climate_conf[CONF_ENABLE_SWING]))
+
+        mode_sensor = await text_sensor.new_text_sensor(climate_conf[CONF_CONTROL_MODE_SENSOR])
+        cg.add(climate_var.set_control_mode_sensor(mode_sensor))
+        cg.add(climate_var.set_control_mode_update_interval(
+            config[CONF_CONTROL_MODE_UPDATE_INTERVAL].total_milliseconds
+        ))
 
         # Set temperature traits
         cg.add(climate_var.set_min_temperature(climate_conf[CONF_MIN_TEMPERATURE]))

@@ -4,6 +4,7 @@
 #include "esphome/core/preferences.h"
 #include "esphome/components/climate/climate.h"
 #include "esphome/components/sensor/sensor.h"
+#include "esphome/components/text_sensor/text_sensor.h"
 #include "modbus_ascii_handler.h"
 
 namespace esphome {
@@ -103,6 +104,8 @@ class OlimpiaBridgeClimate : public climate::Climate, public Component {
   void set_target_fan_speed_sensor(sensor::Sensor *sensor) { this->target_fan_speed_sensor_ = sensor; }
   void set_actual_fan_speed_sensor(sensor::Sensor *sensor) { this->actual_fan_speed_sensor_ = sensor; }
   void set_fan_speed_update_interval(uint32_t interval_ms) { this->fan_speed_update_interval_ms_ = interval_ms; }
+  void set_control_mode_sensor(text_sensor::TextSensor *sensor) { this->control_mode_sensor_ = sensor; }
+  void set_control_mode_update_interval(uint32_t interval_ms) { this->control_mode_update_interval_ms_ = interval_ms; }
   void set_error_ratio_sensor(sensor::Sensor *sensor) { this->device_error_ratio_sensor_ = sensor; }
   void set_external_ambient_temperature(float temp);
   void set_ambient_ema_alpha(float alpha) { this->ambient_ema_alpha_ = alpha; }
@@ -126,6 +129,8 @@ class OlimpiaBridgeClimate : public climate::Climate, public Component {
   void update_climate_action_from_valve_status();
   void read_water_temperature();
   void poll_fan_speed(uint32_t now);
+  void poll_control_mode(uint32_t now);
+  void update_control_mode(bool valid, uint16_t value);
   void read_swing_state();
   void write_swing_if_needed(std::function<void()> callback = nullptr);
 
@@ -146,6 +151,7 @@ class OlimpiaBridgeClimate : public climate::Climate, public Component {
   sensor::Sensor *water_temp_sensor_{nullptr};
   sensor::Sensor *target_fan_speed_sensor_{nullptr};
   sensor::Sensor *actual_fan_speed_sensor_{nullptr};
+  text_sensor::TextSensor *control_mode_sensor_{nullptr};
   sensor::Sensor *device_error_ratio_sensor_{nullptr};
 
   // Climate state
@@ -194,6 +200,9 @@ class OlimpiaBridgeClimate : public climate::Climate, public Component {
   uint32_t fan_speed_update_interval_ms_{0};
   uint32_t last_target_fan_speed_poll_ms_{0};
   uint32_t last_actual_fan_speed_poll_ms_{0};
+  uint32_t control_mode_update_interval_ms_{0};
+  uint32_t last_control_mode_read_ms_{0};
+  uint8_t control_mode_read_failures_{0};
 
   // Per-device Modbus request tracking
   uint32_t device_total_requests_{0};

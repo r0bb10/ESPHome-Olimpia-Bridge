@@ -196,6 +196,10 @@ void OlimpiaBridgeClimate::setup() {
     this->last_target_fan_speed_poll_ms_ = initial_poll;
     this->last_actual_fan_speed_poll_ms_ = initial_poll;
   }
+  if (this->control_mode_update_interval_ms_ != 0) {
+    const uint32_t jitter = random() % this->control_mode_update_interval_ms_;
+    this->last_control_mode_read_ms_ = millis() - this->control_mode_update_interval_ms_ + jitter;
+  }
 }
 
 // --- Traits ---
@@ -591,6 +595,45 @@ void OlimpiaBridgeClimate::poll_fan_speed(uint32_t now) {
   }
 }
 
+void OlimpiaBridgeClimate::poll_control_mode(uint32_t now) {
+  if (this->control_mode_update_interval_ms_ == 0 || this->handler_ == nullptr) {
+    return;
+  }
+
+  // After consecutive failures, wait two and then four poll intervals.
+  const uint8_t backoff = this->control_mode_read_failures_ > 1 ? this->control_mode_read_failures_ - 1 : 0;
+  if (now - this->last_control_mode_read_ms_ < (this->control_mode_update_interval_ms_ << backoff)) {
+    return;
+  }
+
+  // An active or queued request takes precedence. There is no immediate retry.
+  this->handler_->try_read_register_when_idle(
+      this->address_, 224, [this](bool success, const std::vector<uint16_t> &data) {
+        const bool valid = success && !data.empty();
+        this->device_total_requests_++;
+        if (!valid) {
+          this->device_failed_requests_++;
+        }
+        this->publish_device_error_ratio_if_enabled();
+        this->update_control_mode(valid, valid ? data[0] : 0);
+      });
+}
+
+void OlimpiaBridgeClimate::update_control_mode(bool valid, uint16_t value) {
+  this->last_control_mode_read_ms_ = millis();
+  const char *mode = "unknown";
+  if (valid) {
+    this->control_mode_read_failures_ = 0;
+    mode = (value & 0x0004) != 0 ? "Remote" : "Autonomous";
+  } else if (this->control_mode_read_failures_ < 3) {
+    this->control_mode_read_failures_++;
+  }
+
+  if (this->control_mode_sensor_ != nullptr && this->control_mode_sensor_->state != mode) {
+    this->control_mode_sensor_->publish_state(mode);
+  }
+}
+
 // --- Read Swing State ---
 void OlimpiaBridgeClimate::read_swing_state() {
   if (!this->swing_enabled_ || this->handler_ == nullptr)
@@ -605,6 +648,7 @@ void OlimpiaBridgeClimate::read_swing_state() {
       ESP_LOGW(TAG, "[%s] Failed to read register 224 (swing state)", this->get_name().c_str());
       return;
     }
+    this->update_control_mode(true, data[0]);
     bool is_on = (data[0] & 0x0200) != 0;
     if (is_on != this->swing_on_) {
       this->swing_on_ = is_on;
@@ -643,6 +687,7 @@ void OlimpiaBridgeClimate::write_swing_if_needed(std::function<void()> callback)
     }
 
     uint16_t reg224 = data[0];
+    this->update_control_mode(true, reg224);
     bool is_on = (reg224 & 0x0200) != 0;
 
     if (is_on == this->swing_on_) {
@@ -862,6 +907,7 @@ void OlimpiaBridgeClimate::loop() {
     this->periodic_sync();
   }
 
+  this->poll_control_mode(now);
   if (this->component_state_ == ComponentState::RUNNING) {
     this->poll_fan_speed(now);
   }

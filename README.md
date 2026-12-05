@@ -236,6 +236,7 @@ data:
 | `error_ratio_sensor` | Sensor | Yes | - | Global error ratio sensor |
 | `use_ema` | bool | No | `true` | Enable EMA temperature filtering |
 | `fan_speed_update_interval` | Time | No | `15s` | Polling interval for enabled fan speed sensors (`1s` to `1d`); reads wait for an idle Modbus bus |
+| `control_mode_update_interval` | Time | No | `30s` | Polling interval for Control mode (`1s` to `1d`); reads wait for an idle Modbus bus |
 | `climates` | List | Yes | - | List of climate entities |
 
 *Either `en_pin` OR both `re_pin`+`de_pin` required.
@@ -279,6 +280,19 @@ If the climate uses a separate ESPHome device, set the same `device_id` on each 
         name: "Living Actual Fan Speed"
         device_id: olimpia_living
 ```
+
+### Control Mode
+
+Each fancoil gets a read-only **Control mode** sensor (`mdi:remote`) under **Diagnostic** in Home Assistant. The sensor automatically uses the climate entry's `device_id`, if set. It reports `Remote` (`rE`) or `Autonomous` (`AU`) from bit 2 of register `224`. A failed read reports `unknown`.
+
+No sensor block is needed. To change the polling interval, add this alongside the existing bridge settings:
+
+```yaml
+olimpia_bridge:
+  control_mode_update_interval: 30s
+```
+
+Successful swing reads also refresh Control mode. Separate polls defer to pending Modbus traffic and use one attempt; after repeated failures, the polling interval backs off to at most four times the configured interval.
 
 ## EMA Filtering
 
